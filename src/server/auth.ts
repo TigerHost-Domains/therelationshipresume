@@ -1,6 +1,8 @@
-// Server-only Better Auth instance: Google and GitHub sign-in, sessions stored in Postgres.
+// Server-only Better Auth instance: Google and GitHub sign-in, sessions stored in MariaDB.
 import { betterAuth } from 'better-auth'
-import { pool } from '../../db/index.js'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { db } from '../../db/index.js'
+import { authAccounts, authSessions, authUsers, authVerifications } from '../../db/schema.js'
 import type { SocialProvider } from '@/lib/member'
 
 const baseURL = process.env.BETTER_AUTH_URL ?? process.env.RENDER_EXTERNAL_URL ?? 'http://localhost:3000'
@@ -18,7 +20,11 @@ export const enabledProviders = (Object.keys(providerCredentials) as SocialProvi
 export const auth = betterAuth({
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET,
-  database: pool,
+  database: drizzleAdapter(db, {
+    provider: 'mysql',
+    schema: { user: authUsers, session: authSessions, account: authAccounts, verification: authVerifications },
+    transaction: true,
+  }),
   socialProviders: Object.fromEntries(enabledProviders.map((p) => [p, providerCredentials[p]])),
   account: { accountLinking: { enabled: true, trustedProviders: ['google', 'github'] } },
 })

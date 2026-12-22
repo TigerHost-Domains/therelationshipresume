@@ -27,8 +27,7 @@ export const startMfaSetup = createServerFn({ method: 'POST' })
     await db
       .insert(memberMfa)
       .values({ userId: context.user.id, secret })
-      .onConflictDoUpdate({
-        target: memberMfa.userId,
+      .onDuplicateKeyUpdate({
         set: { secret, lastStep: 0, failedAttempts: 0, lockedUntil: null, updatedAt: new Date() },
       })
 

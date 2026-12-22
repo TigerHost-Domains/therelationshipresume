@@ -110,18 +110,18 @@ export const createResume = createServerFn({ method: 'POST' })
   .inputValidator(resumeInputSchema)
   .handler(async ({ data, context }) => {
     const identity = await requireIdentity(context.user, MIN_AGE_RESUME)
-    const [row] = await db
+    const slug = slugify(identity.legalName.split(/\s+/)[0] ?? '')
+    await db
       .insert(resumes)
       .values({
         ...contentOf(data, null),
         name: displayName(identity.legalName, data.nameStyle),
         age: String(identity.age),
-        slug: slugify(identity.legalName.split(/\s+/)[0] ?? ''),
+        slug,
         editToken: tokenId(),
         ownerId: context.user.id,
       })
-      .returning({ slug: resumes.slug })
-    return { slug: row.slug }
+    return { slug }
   })
 
 const slugInput = z.string().min(1).max(60)
@@ -139,12 +139,12 @@ export const openResumeForEditing = createServerFn({ method: 'POST' })
     if (!row) return { status: 'missing' as const }
 
     if (!row.ownerId && data.editToken && row.editToken === data.editToken) {
-      const [claimed] = await db
+      await db
         .update(resumes)
         .set({ ownerId: context.user.id, updatedAt: new Date() })
         .where(and(eq(resumes.id, row.id), isNull(resumes.ownerId)))
-        .returning()
-      if (claimed) row = claimed
+      row = await findRow(data.slug)
+      if (!row) return { status: 'missing' as const }
     }
 
     const { canEdit, canManage } = access(row, context.user)
@@ -230,7 +230,7 @@ export const listMyResumes = createServerFn({ method: 'GET' })
       .from(resumes)
       .where(
         email
-          ? or(eq(resumes.ownerId, context.user.id), sql`${resumes.editorEmails} @> ${JSON.stringify([email])}::jsonb`)
+          ? or(eq(resumes.ownerId, context.user.id), sql`json_contains(${resumes.editorEmails}, ${JSON.stringify(email)})`)
           : eq(resumes.ownerId, context.user.id),
       )
       .orderBy(desc(resumes.updatedAt))

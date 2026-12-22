@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { DrizzleQueryError } from 'drizzle-orm'
 import { db } from '../../db/index.js'
 import { memberProfiles } from '../../db/schema.js'
 import {
@@ -13,6 +14,21 @@ import {
 } from '@/lib/member'
 import { requireAuthMiddleware, requireSignInMiddleware } from '@/middleware/identity'
 import { getProfile, statusOf } from '@/server/members'
+
+async function insertProfile(values: typeof memberProfiles.$inferInsert) {
+  try {
+    await db.insert(memberProfiles).values(values)
+    return true
+  } catch (error) {
+    if (
+      error instanceof DrizzleQueryError &&
+      error.cause &&
+      'code' in error.cause &&
+      error.cause.code === 'ER_DUP_ENTRY'
+    ) return false
+    throw error
+  }
+}
 
 /** The name the member's Google/GitHub account shared, if it reads as a real name. */
 function providerName(name: string | undefined) {
@@ -66,7 +82,7 @@ export const submitIdentity = createServerFn({ method: 'POST' })
     const provider = user.provider
     const now = new Date()
     if (ageOn(data.birthDate, now) < MIN_AGE_RESUME) {
-      await db.insert(memberProfiles).values({ userId: user.id, provider, refusedAt: now }).onConflictDoNothing()
+      await insertProfile({ userId: user.id, provider, refusedAt: now })
       return { status: 'refused' as const }
     }
 
@@ -74,21 +90,17 @@ export const submitIdentity = createServerFn({ method: 'POST' })
     const legalName = fromProvider ?? data.legalName
     if (!legalName) throw new Error('Enter your full legal name.')
 
-    const inserted = await db
-      .insert(memberProfiles)
-      .values({
-        userId: user.id,
-        provider,
-        providerEmail: user.email?.toLowerCase() ?? null,
-        legalName,
-        nameSource: fromProvider ? 'provider' : 'attested',
-        birthDate: data.birthDate,
-        sex: data.sex,
-        policyVersion: IDENTITY_POLICY_VERSION,
-        attestedAt: now,
-      })
-      .onConflictDoNothing()
-      .returning({ userId: memberProfiles.userId })
-    if (!inserted.length) throw new Error('Your identity is already on file.')
+    const inserted = await insertProfile({
+      userId: user.id,
+      provider,
+      providerEmail: user.email?.toLowerCase() ?? null,
+      legalName,
+      nameSource: fromProvider ? 'provider' : 'attested',
+      birthDate: data.birthDate,
+      sex: data.sex,
+      policyVersion: IDENTITY_POLICY_VERSION,
+      attestedAt: now,
+    })
+    if (!inserted) throw new Error('Your identity is already on file.')
     return { status: 'verified' as const }
   })

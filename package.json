@@ -6,7 +6,8 @@
     "dev": "vite dev --port 3000",
     "build": "vite build",
     "start": "node migrate.mjs && node server.mjs",
-    "db:migrate": "node migrate.mjs"
+    "db:migrate": "node migrate.mjs",
+    "test:mariadb": "node --experimental-strip-types --test tests/mariadb.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.2.2",
@@ -17,9 +18,9 @@
     "clsx": "2.1.1",
     "drizzle-orm": "1.0.0-beta.22",
     "lucide-react": "0.576.0",
+    "mysql2": "^3.27.0",
     "nanoid": "^6.0.1",
     "otpauth": "^9.5.2",
-    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -32,7 +33,6 @@
   },
   "devDependencies": {
     "@types/node": "22.20.1",
-    "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.5",
