@@ -4,7 +4,7 @@ import { Check, Copy, FileText, PenLine, Plus, ShieldCheck } from 'lucide-react'
 import { IdentityOnFile } from '@/components/IdentityOnFile'
 import { SiteFooter, SiteHeader } from '@/components/SiteHeader'
 import { SocialMatchButton } from '@/components/SocialMatchConnect'
-import { getServerUser } from '@/lib/auth'
+import { getCurrentUser } from '@/server/auth.functions'
 import { useIdentity } from '@/lib/identity-context'
 import { MIN_AGE_SOCIAL_MATCH } from '@/lib/member'
 import { ACCENTS } from '@/lib/resume'
@@ -14,7 +14,7 @@ import { listMyResumes } from '@/server/resumes.functions'
 
 export const Route = createFileRoute('/account')({
   beforeLoad: async ({ location }) => {
-    const user = await getServerUser()
+    const user = await getCurrentUser()
     if (!user) throw redirect({ to: '/login', search: { redirect: location.href } })
     return { user }
   },
@@ -102,7 +102,12 @@ function AccountPage() {
         <section className="mt-10">
           <h2 className="font-display text-2xl">Identity on File</h2>
           {identity.status === 'verified' ? (
-            <IdentityOnFile identity={identity} />
+            <>
+              <IdentityOnFile identity={identity} />
+              <Link to="/verify" search={{ redirect: '/account' }} className="btn-ghost mt-4">
+                Correct Your Information
+              </Link>
+            </>
           ) : identity.status === 'refused' ? (
             <p className="mt-2 text-sm text-ink-soft">
               This account reported an age under 18, so it can't publish resumes. No other details were kept.

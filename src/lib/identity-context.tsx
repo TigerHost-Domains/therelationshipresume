@@ -1,33 +1,40 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { getUser, logout as nlLogout, onAuthChange, type User } from '@netlify/identity'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { getCurrentUser, signOut } from '@/server/auth.functions'
 import { endMfaSession } from '@/server/mfa.functions'
 
 interface IdentityContextValue {
-  user: User | null
+  user: Awaited<ReturnType<typeof getCurrentUser>>
   ready: boolean
+  refresh: () => Promise<void>
   logout: () => Promise<void>
 }
 
 const IdentityContext = createContext<IdentityContextValue | null>(null)
 
 export function IdentityProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<Awaited<ReturnType<typeof getCurrentUser>>>(null)
   const [ready, setReady] = useState(false)
 
-  useEffect(() => {
-    getUser().then((u) => {
-      setUser(u ?? null)
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await getCurrentUser())
+    } catch (error) {
+      console.error('Unable to restore the member session:', error)
+      setUser(null)
+    } finally {
       setReady(true)
-    })
-    return onAuthChange((_event, u) => setUser(u ?? null))
+    }
   }, [])
 
+  useEffect(() => { void refresh() }, [refresh])
+
   const logout = async () => {
-    await endMfaSession().catch(() => {})
-    await nlLogout()
+    await endMfaSession()
+    await signOut()
+    setUser(null)
   }
 
-  return <IdentityContext.Provider value={{ user, ready, logout }}>{children}</IdentityContext.Provider>
+  return <IdentityContext.Provider value={{ user, ready, refresh, logout }}>{children}</IdentityContext.Provider>
 }
 
 export function useIdentity() {

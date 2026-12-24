@@ -2,14 +2,23 @@ import { z } from 'zod'
 
 /**
  * Member identity rules, shared by client and server. Sign-in is Google or GitHub only (the same doors as The Social
- * Match Game); a member's name comes from that account, and their date of birth and sex are sworn once and then
- * locked. Resumes display what's on file, never what's typed into the builder.
+ * Match Game); a member's name comes from that account, and their date of birth and sex are self-attested.
+ * Resumes display what's on file, never what's typed into the builder.
  */
 
 export const SOCIAL_PROVIDERS = ['google', 'github'] as const
 export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]
 
 export const PROVIDER_LABELS: Record<SocialProvider, string> = { google: 'Google', github: 'GitHub' }
+
+export type ResumeUser = {
+  id: string
+  name: string | null
+  email: string | null
+  provider: SocialProvider
+  subject: string
+  roles: string[]
+}
 
 /** Minimum age to publish or edit a resume. */
 export const MIN_AGE_RESUME = 18
@@ -30,14 +39,10 @@ export type Sex = keyof typeof SEXES
 export const NAME_STYLES = ['first-initial', 'first', 'full'] as const
 export type NameStyle = (typeof NAME_STYLES)[number]
 
-type IdentityUser = { provider?: string; appMetadata?: Record<string, unknown> }
-
 /** The Google/GitHub provider behind this session, or null for anything else (email + password, other providers). */
-export function socialProviderOf(user: IdentityUser | null | undefined): SocialProvider | null {
+export function socialProviderOf(user: Pick<ResumeUser, 'provider'> | null | undefined): SocialProvider | null {
   if (!user) return null
-  const linked = Array.isArray(user.appMetadata?.providers) ? (user.appMetadata.providers as unknown[]) : []
-  const candidates = [user.provider, user.appMetadata?.provider, ...linked]
-  return SOCIAL_PROVIDERS.find((p) => candidates.includes(p)) ?? null
+  return SOCIAL_PROVIDERS.includes(user.provider) ? user.provider : null
 }
 
 /** Whole years between an ISO `YYYY-MM-DD` birth date and `today` (UTC). */

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { H3Event, toResponse, parseCookies, setCookie as setCookie$1, deleteCookie as deleteCookie$1 } from "h3-v2";
+import { H3Event, toResponse, parseCookies, deleteCookie as deleteCookie$1, setCookie as setCookie$1 } from "h3-v2";
 import { rootRouteId, parseRedirect, isRedirect, invariant, isNotFound, getScriptPreloadAttrs, getStylesheetHref, resolveManifestCssLink, resolveManifestAssetLink, createSerializationAdapter, isPromise, _getRenderedMatches, executeRewriteInput, isDangerousProtocol } from "@tanstack/router-core";
 import { makeSerovalPlugin, mergeHeaders } from "@tanstack/router-core/ssr/client";
 import { createRawStreamRPCPlugin, defaultSerovalDeserializerPlugins, getNormalizedURL, waitForRequest, normalizeSsrResponse, attachRouterServerSsrUtils, stripSsrResponseBody, bindSsrResponseToRequest, replaceSsrResponse, isSsrResponse, disposeSsrResponse } from "@tanstack/router-core/ssr/server";
@@ -104,7 +104,7 @@ function getResponse() {
 }
 var HEADERS = { TSS_SHELL: "X-TSS_SHELL" };
 async function getStartManifest(matchedRoutes) {
-  const { tsrStartManifest } = await import("./assets/_tanstack-start-manifest_v-B5BvV9Mx.js");
+  const { tsrStartManifest } = await import("./assets/_tanstack-start-manifest_v-uxZvTH7V.js");
   const startManifest = tsrStartManifest();
   let routes = startManifest.routes;
   routes[rootRouteId];
@@ -126,71 +126,91 @@ async function getStartManifest(matchedRoutes) {
 const manifest = {
   "1d7260af46ee4b747c72a4e1609b88398e53457c88cc597746f69ad8ea60941f": {
     functionName: "getMfaStatus_createServerFn_handler",
-    importer: () => import("./assets/mfa.functions-oeniM6j9.js")
+    importer: () => import("./assets/mfa.functions-CooP1tpr.js")
   },
   "235a37bca34da7e78f607716dd21e5ad982fef73252b4484c0158523fa8da5db": {
     functionName: "verifyMfa_createServerFn_handler",
-    importer: () => import("./assets/mfa.functions-oeniM6j9.js")
+    importer: () => import("./assets/mfa.functions-CooP1tpr.js")
   },
   "26612a0a5d42a315747d45b4781fd2d6066e7ba0f6a13451e784604f3c26cf50": {
     functionName: "updateResume_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
   },
   "2a1b86c197518a91f412a30013ec467a63184e4e600d0f0a57e6ae40084241c2": {
     functionName: "getEditAccess_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
   },
-  "49106938b52c8bf2e7795ac418917757130e43844a341613882f98c174227919": {
-    functionName: "getServerUser_createServerFn_handler",
-    importer: () => import("./assets/auth-Bpqqwg8O.js")
+  "51b5113f26b5f16b9ca1c9c95453e8d186c9f09fc052b63bfd85659cca6afd31": {
+    functionName: "getCurrentUser_createServerFn_handler",
+    importer: () => import("./assets/auth.functions-Cp7CCZhk.js")
   },
   "52969441072aa7fff7648f39f784918e2cb2ae38214fa152894f156c6d1fcc14": {
     functionName: "updateEditors_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
   },
   "52e94b6cf2afb1cdefdfd0dd85fd0d54a1a680ad51a45a6f561c1c82ebab572e": {
     functionName: "confirmMfaSetup_createServerFn_handler",
-    importer: () => import("./assets/mfa.functions-oeniM6j9.js")
+    importer: () => import("./assets/mfa.functions-CooP1tpr.js")
   },
   "54a68125e5f762cbe731cd6992c5e8d8e61d6e25a492390513ed256f9f19a42f": {
     functionName: "getResume_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
   },
   "5d52de2e542e85c8322a26c7a89c80d32b9eb229e40e5cd0d02e91835759eda3": {
     functionName: "sendToSocialMatch_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
   },
   "5d5e29c5e8d28924550dca071dda6deab560fed3a333c54bddedefdf2c271921": {
     functionName: "startMfaSetup_createServerFn_handler",
-    importer: () => import("./assets/mfa.functions-oeniM6j9.js")
+    importer: () => import("./assets/mfa.functions-CooP1tpr.js")
+  },
+  "5f78ac1634e7f9341888f66e779b3ed4079bae7de7d1c22fda16e65e38a16ad3": {
+    functionName: "completeSocialLogin_createServerFn_handler",
+    importer: () => import("./assets/auth.functions-Cp7CCZhk.js")
+  },
+  "84769af86ec4a49f8a740f8f6b9d87f4a41d6d2a82d9d0ed92665906857d776d": {
+    functionName: "correctIdentity_createServerFn_handler",
+    importer: () => import("./assets/members.functions-y5ZavC8L.js")
   },
   "8b916d9325d5aa8fb91d66dafb2383ef3abb599e4de818e9c51c521f6817c0f7": {
     functionName: "createResume_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
+  },
+  "95e5b34e66dcf03bcf8dad457849f32c4b64aa00199e7aad7b9da19e64080d6c": {
+    functionName: "getNextStepAfterSignIn_createServerFn_handler",
+    importer: () => import("./assets/auth.functions-Cp7CCZhk.js")
   },
   "9c2f77572ad60d31a23e34a959b34a6873d7baf274743fc07c5588fb83d5f1f8": {
     functionName: "getMyIdentity_createServerFn_handler",
-    importer: () => import("./assets/members.functions-8owYYhWx.js")
+    importer: () => import("./assets/members.functions-y5ZavC8L.js")
+  },
+  "b3f497d8a4691d5e1c3d850825e98e6af61a48877512ba288afadd236c6896bb": {
+    functionName: "signOut_createServerFn_handler",
+    importer: () => import("./assets/auth.functions-Cp7CCZhk.js")
   },
   "b84c4546e609d137558ee1e0c18b6e311efdf476c61dfc7313548e25450d3910": {
     functionName: "disableMfa_createServerFn_handler",
-    importer: () => import("./assets/mfa.functions-oeniM6j9.js")
+    importer: () => import("./assets/mfa.functions-CooP1tpr.js")
   },
   "c4d680e62f771c38faac16ace2293d0420c17e86ab417bfa47844203ef3f9e19": {
     functionName: "listMyResumes_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
+  },
+  "cbcdb04a45756a2df6b22630c55e2d09db283fefb4c1d74758271e8d9a56eafc": {
+    functionName: "getSocialProviders_createServerFn_handler",
+    importer: () => import("./assets/auth.functions-Cp7CCZhk.js")
   },
   "d30c38c4a115b52d82d85894ad1b82b63262bb9f19bbe363fad265c0a97f7635": {
     functionName: "submitIdentity_createServerFn_handler",
-    importer: () => import("./assets/members.functions-8owYYhWx.js")
+    importer: () => import("./assets/members.functions-y5ZavC8L.js")
   },
   "f89b33be52cee6122199993091904eba0cfedf2e362f3f3652edf7773de46614": {
     functionName: "endMfaSession_createServerFn_handler",
-    importer: () => import("./assets/mfa.functions-oeniM6j9.js")
+    importer: () => import("./assets/mfa.functions-CooP1tpr.js")
   },
   "fad0a2752dff549dc95771c1f7c040a35ba4a9c2b8aa57c285db4f6a91919eda": {
     functionName: "openResumeForEditing_createServerFn_handler",
-    importer: () => import("./assets/resumes.functions-CX55acCd.js")
+    importer: () => import("./assets/resumes.functions-DOqBy7sU.js")
   }
 };
 async function getServerFnById(id, access) {
@@ -1579,7 +1599,7 @@ var getBaseManifest = getProdBaseManifest;
 var createEarlyHintsForRequest = createEarlyHintsCollector;
 async function loadEntries() {
   const [routerEntry, startEntry, pluginAdapters] = await Promise.all([
-    import("./assets/router-CkAyOaMm.js").then((n) => n.r),
+    import("./assets/router-Cyv9lMN4.js").then((n) => n.t),
     import("./assets/start-HYkvq4Ni.js"),
     import("./assets/empty-plugin-adapters-BFgPZ6_d.js")
   ]);

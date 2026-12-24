@@ -108,8 +108,8 @@ function SocialMatchDialog({ slug, returnTo, onClose }: { slug: string; returnTo
               We'll hand your resume and your verified name, date of birth and sex to The Social Match Game, then send you over to finish the paperwork:
             </p>
             <ol className="mt-3 grid list-decimal gap-1 pl-5 text-sm text-ink-soft">
-              <li>Sign in there with the same Google or GitHub account you use here — they check it matches.</li>
-              <li>Confirm you're 21 or older and accept their policies.</li>
+              <li>Sign in there with the same Google or GitHub account you use here.</li>
+              <li>Confirm your information and that you're 21 or older, then accept their policies.</li>
               <li>Your resume is pinned to your profile automatically.</li>
             </ol>
             {error ? (

@@ -1,3 +1,4 @@
+import '@tanstack/react-start/server-only'
 // Server-only helpers for optional authenticator-app (TOTP) two-factor auth.
 import { createHash, randomBytes } from 'node:crypto'
 import { deleteCookie, getCookie, setCookie } from '@tanstack/react-start/server'

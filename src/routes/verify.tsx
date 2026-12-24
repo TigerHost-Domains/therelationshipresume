@@ -4,7 +4,7 @@ import { Lock } from 'lucide-react'
 import { z } from 'zod'
 import { IdentityOnFile as OnFile } from '@/components/IdentityOnFile'
 import { SiteFooter, SiteHeader } from '@/components/SiteHeader'
-import { getServerUser } from '@/lib/auth'
+import { getCurrentUser } from '@/server/auth.functions'
 import { useIdentity } from '@/lib/identity-context'
 import {
   identityInputSchema,
@@ -15,7 +15,7 @@ import {
   SEXES,
   type Sex,
 } from '@/lib/member'
-import { getMyIdentity, submitIdentity } from '@/server/members.functions'
+import { correctIdentity, getMyIdentity, submitIdentity } from '@/server/members.functions'
 
 export const Route = createFileRoute('/verify')({
   validateSearch: z.object({
@@ -26,7 +26,7 @@ export const Route = createFileRoute('/verify')({
       .catch(undefined),
   }),
   beforeLoad: async ({ location }) => {
-    const user = await getServerUser()
+    const user = await getCurrentUser()
     if (!user) throw redirect({ to: '/login', search: { redirect: location.href } })
     if (user.mfaPending) throw redirect({ to: '/login', search: { mode: 'mfa', redirect: location.href } })
   },
@@ -43,14 +43,15 @@ function VerifyPage() {
   const router = useRouter()
   const { logout } = useIdentity()
   const [legalName, setLegalName] = useState(identity.legalName ?? '')
-  const [birthDate, setBirthDate] = useState('')
-  const [sex, setSex] = useState<Sex | ''>('')
+  const [birthDate, setBirthDate] = useState(identity.birthDate ?? '')
+  const [sex, setSex] = useState<Sex | ''>(identity.sex ?? '')
+  const [editing, setEditing] = useState(false)
   const [attest, setAttest] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
   const provider = PROVIDER_LABELS[identity.provider] ?? 'your sign-in account'
-  const nameLocked = identity.nameSource === 'provider' && !!identity.legalName
+  const nameLocked = identity.nameSource === 'provider' && !!identity.providerName
   const next = search.redirect ?? '/create'
 
   async function onSubmit(e: FormEvent) {
@@ -65,7 +66,9 @@ function VerifyPage() {
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Please check your entries.')
     setPending(true)
     try {
-      await submitIdentity({ data: parsed.data })
+      if (editing) await correctIdentity({ data: parsed.data })
+      else await submitIdentity({ data: parsed.data })
+      setEditing(false)
       await router.invalidate()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
@@ -78,8 +81,8 @@ function VerifyPage() {
     return (
       <Shell eyebrow="Application on Hold" title="Come Back When You’re 18.">
         <p className="mt-3 text-ink-soft">
-          Relationship Resumes are for adults, {MIN_AGE_RESUME} and over. We haven’t kept your date of birth or any
-          other details — just a note that this account can’t apply.
+          Relationship Resumes are for adults, {MIN_AGE_RESUME} and over. Your identity details were cleared,
+          this account is locked, and any existing resumes are hidden from public view.
         </p>
         <button
           type="button"
@@ -92,10 +95,13 @@ function VerifyPage() {
     )
   }
 
-  if (identity.status === 'verified') {
+  if (identity.status === 'verified' && !editing) {
     return (
       <Shell eyebrow="Background Check Complete" title="You’re on File.">
         <OnFile identity={identity} />
+        <button type="button" className="btn-ghost mt-4" onClick={() => setEditing(true)}>
+          Correct Your Information
+        </button>
         <a href={next} className="btn-primary mt-8">
           Continue
         </a>
@@ -106,8 +112,8 @@ function VerifyPage() {
   return (
     <Shell eyebrow="Background Check" title="Who’s Applying?">
       <p className="mt-3 text-ink-soft">
-        Name, age and sex appear on every resume and keep the community safe, so we take them once and lock them.
-        What you say you are is who you are.
+        Name, age and sex appear on every resume. You can correct mistakes here; after a correction, send your
+        resume again to update Social Match.
       </p>
 
       <form onSubmit={onSubmit} className="sheet mt-8 space-y-5 rounded-lg p-6">
@@ -116,7 +122,7 @@ function VerifyPage() {
           {nameLocked ? (
             <>
               <span className="field mt-1.5 flex items-center gap-2 bg-blush/30">
-                <Lock className="size-3.5 text-ink-soft" /> {identity.legalName}
+                <Lock className="size-3.5 text-ink-soft" /> {identity.providerName}
               </span>
               <span className="mt-1 block text-xs text-ink-soft">
                 From your {provider} account. If it’s wrong, fix it with {provider} before you continue.
@@ -184,8 +190,8 @@ function VerifyPage() {
           <input type="checkbox" className="mt-0.5" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
           <span>
             I confirm this is my real name, date of birth and sex, that I’m at least {MIN_AGE_RESUME}, and that
-            giving false details may get my resumes removed and my account closed. I understand they can’t be
-            changed later except by contacting The Relationship Resume.
+            giving false details may get my resumes removed and my account closed. I understand reporting an age
+            under {MIN_AGE_RESUME} will lock this account.
             <span className="mt-1 block font-mono text-[0.7rem] text-ink-soft">
               Truthful Identity Policy · v{IDENTITY_POLICY_VERSION}
             </span>
@@ -198,7 +204,7 @@ function VerifyPage() {
           </p>
         ) : null}
         <button type="submit" className="btn-primary w-full" disabled={pending}>
-          {pending ? 'Filing Your Paperwork…' : 'Swear Me In'}
+          {pending ? 'Filing Your Paperwork…' : editing ? 'Save Corrections' : 'Swear Me In'}
         </button>
       </form>
     </Shell>

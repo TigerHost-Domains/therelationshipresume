@@ -5,11 +5,12 @@ The Relationship Resume: a builder where anyone writes a dating-focused, one-pag
 ## Architecture
 
 - **TanStack Start** app (`src/routes`, file-based). Server logic uses `createServerFn` in
-  `src/server/resumes.functions.ts` — there are no separate Netlify Functions.
-- **Netlify Database** (Postgres) through Drizzle (`drizzle-orm@beta` / `drizzle-kit@beta` — the beta line is required
-  for the `drizzle-orm/netlify-db` adapter). Schema: `db/schema.ts`, client: `db/index.ts`, migrations:
-  `netlify/database/migrations/` (generated with `npx drizzle-kit generate --name <name>`; never hand-edit applied ones).
-- Tables: `resumes`, `member_profiles` (identity on file), `member_mfa`, `mfa_sessions`. List-like resume fields (likes, experience, references, …) are `jsonb` columns.
+  `src/server/resumes.functions.ts`; `server.mjs` serves the production Node build.
+- A dedicated GoDaddy MySQL/MariaDB database through Drizzle and `mysql2`. Schema: `db/schema.ts`, client:
+  `db/index.ts`, migrations: `db/migrations/` (generated with `npx drizzle-kit generate --name <name>` and applied
+  with `npm run db:migrate`; never hand-edit applied migrations).
+- Tables: `resumes`, `member_profiles` (identity on file), `member_mfa`, `mfa_sessions`. List-like resume fields
+  (likes, experience, references, …) are JSON columns.
 
 ## Key files
 
@@ -27,33 +28,34 @@ The Relationship Resume: a builder where anyone writes a dating-focused, one-pag
 | `src/routes/login.tsx` | Google/GitHub sign-in and the two-factor code screen (`?redirect=` returns the member afterwards) |
 | `src/routes/verify.tsx`, `src/components/IdentityOnFile.tsx` | One-time identity check (name from provider, sworn date of birth + sex) and the locked summary |
 | `src/lib/member.ts`, `src/server/members.ts`, `src/server/members.functions.ts` | Identity rules (providers, 18/21 age gates, policy version, name styles), `requireIdentity`, `getMyIdentity` / `submitIdentity` |
-| `src/lib/auth.ts`, `src/middleware/identity.ts`, `src/lib/identity-context.tsx` | Netlify Identity (`@netlify/identity`): server user lookup, `requireAuthMiddleware`, client auth state |
+| `src/server/auth.ts`, `src/server/auth.functions.ts`, `src/middleware/identity.ts`, `src/lib/identity-context.tsx` | Social Match backend OAuth handoff, signed Resume session, server user lookup, `requireAuthMiddleware`, client auth state |
 | `src/routes/account.tsx`, `src/server/mfa.ts`, `src/server/mfa.functions.ts` | Account page: the member's resume links (`listMyResumes`, owned + co-edited) and optional authenticator-app (TOTP) two-factor setup/disable, code checks, 2FA browser sessions |
 | `src/components/SocialMatchConnect.tsx`, `src/server/social-match.ts`, `src/lib/social-match.ts` | "Add to Social Match" button/dialog on the public resume page (and, compact, on each account-page resume row) and the server-side client that requests a Social Match Game invite for the resume |
 
 ## Non-obvious decisions
 
-- **Ownership.** Publishing requires a Netlify Identity sign-in; `owner_id` stores the creator's Identity user id.
+- **Ownership.** Publishing requires a Google/GitHub sign-in through the Social Match backend; `owner_id` stores the backend member id. Legacy identity-service accounts are not automatically linked.
   Edit permission (`access()` in `resumes.functions.ts`) = owner, a co-editor (`editor_emails`, managed by the owner),
-  or a member with an Identity role in `PROXY_ROLES` (`admin`, `proxy`, assigned in the Netlify dashboard). Every edit
+  or a member with an `admin`/`proxy` role in `PROXY_ROLES`. Every edit
   server function re-checks this; the UI checks are cosmetic. Viewing stays public.
 - **Legacy edit tokens.** Resumes predating accounts have no owner; the first signed-in member who opens a valid
   `?key=` edit link claims them. `edit_token` is still generated but no longer shown. `toPublic()` strips it, along with
   owner and editor fields — never return the raw row to the client.
-- **Sign-in is Google or GitHub only** (the same doors as The Social Match Game), via Identity's `oauthLogin`; buttons
-  only render for providers enabled in Project configuration > Identity > External providers (`getSettings()`). There
-  is no email/password: the middleware and `getServerUser` treat any session without a Google/GitHub provider as
-  signed out (`socialProviderOf`). The return path is parked in sessionStorage (`src/lib/oauth.ts`); after sign-in
-  `nextStepAfterSignIn` routes to the 2FA code, then `/verify`, then the redirect.
+- **Sign-in is Google or GitHub only** (the same doors as The Social Match Game), via its backend OAuth routes. The
+  backend returns enabled providers and redirects Resume sign-ins through a short-lived, single-use server-to-server
+  handoff; `RESUME_OAUTH_HANDOFF_SECRET` must match in both server environments. There is no email/password. The
+  return path is parked in sessionStorage (`src/lib/oauth.ts`); after sign-in the server routes to the 2FA code, then
+  `/verify`, then the redirect.
 - **Truthful identity.** `member_profiles` holds each member's name (from the provider; typed only if the provider
-  shared none), sworn date of birth and sex, policy version and attestation time — written once, never editable by
-  the member. Under-18 answers store only `refused_at`. Resumes never trust typed name/age: the server derives them
+  shared none), sworn date of birth and sex, policy version and attestation time. Members can correct eligible
+  identities; corrections invalidate their Social Match link and invites. Under-18 answers store only `refused_at`
+  and lock the identity. Resumes never trust typed name/age: the server derives them
   from the *owner's* profile (`name_style` picks first / first + initial / full) and `toPublic()` adds sex and
   `verifiedVia`. Publishing and editing need `requireIdentity(user, 18)`; `IDENTITY_REQUIRED` → `/verify`.
 - **Two-factor is ours, not Identity's.** `member_mfa` holds each member's TOTP secret; passing a code sets an httpOnly
   `rr_mfa` cookie backed by a hashed row in `mfa_sessions` (12h). `requireAuthMiddleware` enforces it for publishing
   and editing (`MFA_REQUIRED` error → `/login?mode=mfa`); `requireSignInMiddleware` skips it for the 2FA endpoints.
-- Identity only works on deployed Netlify sites, not localhost. `/create` autosaves up to two drafts in localStorage (signed in or not); publishing clears that slot.
+- `/create` autosaves up to two drafts in localStorage (signed in or not); publishing clears that slot.
 - Slugs are `<name-slug>-<6 random chars>` so they're friendly but not guessable/enumerable.
 - Design system: Fraunces (display), Instrument Sans (body), IBM Plex Mono (labels), loaded from Google Fonts in
   `__root.tsx`. Colour tokens (`paper`, `sheet`, `ink`, `rose`, `blush`, `rule`) are in `src/styles.css` `@theme`;
@@ -61,20 +63,17 @@ The Relationship Resume: a builder where anyone writes a dating-focused, one-pag
   `--accent` CSS variable.
 - **Landing page is "after hours".** `src/routes/index.tsx` uses a dark palette (`night`, `velvet`, `cream`, `smoke`,
   `gold`, `ember` tokens; `.after-hours`, `.film-grain`, `.gold-foil` classes) inspired by the companion site, The
-  Social Match Game (https://socialmatchapp.onrender.com/). `SiteHeader` / `SiteFooter` take `tone="dark"` there; the
+  Social Match Game (https://socialmatch.tigerhost.domains/). `SiteHeader` / `SiteFooter` take `tone="dark"` there; the
   rest of the app stays on the light paper theme.
 - **Social Match Game handshake.** The Social Match Game has no passwords and no hand-entered resume links: members
   sign in there with Google/GitHub only, and resumes arrive through an invite. `sendToSocialMatch` (the resume's owner
-  only, verified and 21+, 2FA enforced) calls `createSocialMatchInvite`, which POSTs `{ slug, name, dateOfBirth, sex, email, provider, member }` (their API
-  validates name, `dateOfBirth` (YYYY-MM-DD) and sex at the top level; `member` repeats them plus age, `over21`,
-  attestation date and policy version) to
+  only, verified and 21+, 2FA enforced) calls `createSocialMatchInvite`, which POSTs
+  `{ slug, name, dateOfBirth, sex, memberId, provider, subject }` to
   `/api/integrations/relationship-resume/invites` with the `x-integration-secret: $RESUME_INTEGRATION_SECRET` header
   and gets back `{ invite, expiresAt (7 days), joinUrl }`. The dialog sends the member to `joinUrl`
-  (`socialmatchapp.onrender.com/join?invite=…`); there they sign in, pass age verification, and their site claims the
-  invite (`/claim`) and pins the resume to the profile; they're expected to refuse the claim unless the signed-in
-  provider and email match `member`. Their CORS only allows their own origin, so the invite call
-  must stay server-side, and the secret never reaches the browser. Their backend naps when idle (45s timeout; the
-  dialog pings `/api/auth/providers` on open to wake it).
+  (`socialmatch.tigerhost.domains/join?invite=…`); there the same member and exact provider account must sign in,
+  confirm the transferred information and accept Social Match policies. The invite call stays server-side, and its
+  secret never reaches the browser.
 - `.no-print` hides chrome when a resume is printed.
 
 ## Conventions

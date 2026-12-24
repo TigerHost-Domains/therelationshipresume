@@ -1,15 +1,15 @@
 import { createMiddleware } from '@tanstack/react-start'
-import { getUser, type User } from '@netlify/identity'
-import { socialProviderOf, SOCIAL_SIGN_IN_REQUIRED } from '@/lib/member'
+import { socialProviderOf, SOCIAL_SIGN_IN_REQUIRED, type ResumeUser } from '@/lib/member'
 import { MFA_REQUIRED } from '@/lib/mfa'
+import { getServerUser } from '@/server/auth'
 import { mfaState } from '@/server/mfa'
 
 /**
  * The signed-in member, provided they came through Google or GitHub. Retired email + password sessions don't count
  * as signed in anywhere.
  */
-async function socialUser(): Promise<{ user: User | null; retired: boolean }> {
-  const user = (await getUser()) ?? null
+async function socialUser(): Promise<{ user: ResumeUser | null; retired: boolean }> {
+  const user = await getServerUser()
   if (!user) return { user: null, retired: false }
   return socialProviderOf(user) ? { user, retired: false } : { user: null, retired: true }
 }
