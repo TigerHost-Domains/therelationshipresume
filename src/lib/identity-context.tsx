@@ -1,31 +1,40 @@
-import { createContext, useContext, type ReactNode } from 'react'
-import { authClient } from '@/lib/auth-client'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { getCurrentUser, signOut } from '@/server/auth.functions'
 import { endMfaSession } from '@/server/mfa.functions'
 
-interface ClientUser {
-  id: string
-  email: string
-  name: string
-}
-
 interface IdentityContextValue {
-  user: ClientUser | null
+  user: Awaited<ReturnType<typeof getCurrentUser>>
   ready: boolean
+  refresh: () => Promise<void>
   logout: () => Promise<void>
 }
 
 const IdentityContext = createContext<IdentityContextValue | null>(null)
 
 export function IdentityProvider({ children }: { children: ReactNode }) {
-  const { data, isPending } = authClient.useSession()
+  const [user, setUser] = useState<Awaited<ReturnType<typeof getCurrentUser>>>(null)
+  const [ready, setReady] = useState(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await getCurrentUser())
+    } catch (error) {
+      console.error('Unable to restore the member session:', error)
+      setUser(null)
+    } finally {
+      setReady(true)
+    }
+  }, [])
+
+  useEffect(() => { void refresh() }, [refresh])
 
   const logout = async () => {
-    await endMfaSession().catch(() => {})
-    await authClient.signOut()
+    await endMfaSession()
+    await signOut()
+    setUser(null)
   }
 
-  const user = data?.user ? { id: data.user.id, email: data.user.email, name: data.user.name } : null
-  return <IdentityContext.Provider value={{ user, ready: !isPending, logout }}>{children}</IdentityContext.Provider>
+  return <IdentityContext.Provider value={{ user, ready, refresh, logout }}>{children}</IdentityContext.Provider>
 }
 
 export function useIdentity() {

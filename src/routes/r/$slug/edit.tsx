@@ -4,14 +4,14 @@ import { X } from 'lucide-react'
 import { z } from 'zod'
 import { ResumeEditor } from '@/components/ResumeEditor'
 import { SiteHeader } from '@/components/SiteHeader'
-import { getServerUser } from '@/lib/auth'
+import { getCurrentUser } from '@/server/auth.functions'
 import { resumeInputSchema } from '@/lib/resume'
 import { openResumeForEditing, updateEditors, updateResume } from '@/server/resumes.functions'
 
 export const Route = createFileRoute('/r/$slug/edit')({
   validateSearch: z.object({ key: z.string().optional() }),
   beforeLoad: async ({ location }) => {
-    const user = await getServerUser()
+    const user = await getCurrentUser()
     if (!user) throw redirect({ to: '/login', search: { redirect: location.href } })
     if (user.mfaPending) throw redirect({ to: '/login', search: { mode: 'mfa', redirect: location.href } })
     // Editing takes a completed identity check (and 18+); /verify explains a refusal too.

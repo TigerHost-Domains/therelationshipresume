@@ -16,8 +16,7 @@ export function IdentityOnFile({ identity }: { identity: Identity }) {
   return (
     <div className="sheet mt-6 rounded-lg p-6">
       <p className="flex items-center gap-2 text-sm text-ink-soft">
-        <BadgeCheck className="size-4 text-rose" /> Locked. Contact The Relationship Resume if something needs
-        correcting.
+        <BadgeCheck className="size-4 text-rose" /> To correct this information, visit your identity check.
       </p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
         {rows.map(([label, value]) =>

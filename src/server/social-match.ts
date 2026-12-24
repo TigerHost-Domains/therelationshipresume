@@ -1,6 +1,5 @@
 // Server-only client for The Social Match Game's Relationship Resume integration. We ask their API for a one-time
-// invite for a resume, then send the member to the invite's join page; they sign in there with Google or GitHub,
-// pass age verification, and The Social Match Game attaches the resume to their profile itself.
+// invite for a resume, then send the member to confirm the transferred identity and policies.
 import type { Sex, SocialProvider } from '@/lib/member'
 import { SOCIAL_MATCH_API, SOCIAL_MATCH_SITE } from '@/lib/social-match'
 
@@ -10,12 +9,12 @@ export type SocialMatchInvite = { joinUrl: string; expiresAt?: string }
 
 /**
  * The verified identity behind the resume, sent with the invite so The Social Match Game can build the profile from
- * it and refuse the claim unless the Google/GitHub account signing in there has the same provider and email. Their
- * API requires the sworn date of birth (they run their own age check from it), not just the age.
+ * it and refuse the claim unless the member, provider, and provider subject match the authenticated session.
  */
 export type SocialMatchMember = {
   provider: SocialProvider
-  email: string | null
+  memberId: string
+  subject: string
   name: string
   dateOfBirth: string
   age: number
@@ -23,6 +22,27 @@ export type SocialMatchMember = {
   sex: Sex
   attestedAt: string | null
   policyVersion: string | null
+}
+
+export async function invalidateSocialMatchIdentity(memberId: string): Promise<void> {
+  const secret = process.env.RESUME_INTEGRATION_SECRET
+  if (!secret) throw new SocialMatchError("The Social Match Game handshake isn't set up yet. Please try again later.")
+  let response: Response
+  try {
+    response = await fetch(`${SOCIAL_MATCH_API}/api/integrations/relationship-resume/invalidate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-integration-secret': secret },
+      body: JSON.stringify({ memberId }),
+      signal: AbortSignal.timeout(45_000),
+    })
+  } catch (error) {
+    console.error('Unable to invalidate Social Match identity:', error)
+    throw new SocialMatchError('Your information could not be updated across both sites. Please try again.')
+  }
+  if (!response.ok) {
+    console.error(`Social Match identity invalidation failed (${response.status}).`)
+    throw new SocialMatchError('Your information could not be updated across both sites. Please try again.')
+  }
 }
 
 /**
@@ -42,16 +62,14 @@ export async function createSocialMatchInvite(slug: string, member: SocialMatchM
     res = await fetch(`${SOCIAL_MATCH_API}/api/integrations/relationship-resume/invites`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-integration-secret': secret },
-      // They validate name, dateOfBirth and sex at the top level of the body (a 400 "Name, date of birth and sex are
-      // required." otherwise); `member` carries the full record for the provider/email match.
       body: JSON.stringify({
         slug,
         name: member.name,
         dateOfBirth: member.dateOfBirth,
         sex: member.sex,
-        email: member.email,
+        memberId: member.memberId,
         provider: member.provider,
-        member,
+        subject: member.subject,
       }),
       // Their backend naps when idle and can take most of a minute to wake; the dialog nudges it on open.
       signal: AbortSignal.timeout(45_000),

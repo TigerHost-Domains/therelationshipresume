@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { SiteFooter, SiteHeader } from '@/components/SiteHeader'
-import { authClient } from '@/lib/auth-client'
-import { getEnabledProviders, nextStepAfterSignIn } from '@/lib/auth'
 import { useIdentity } from '@/lib/identity-context'
 import { type SocialProvider } from '@/lib/member'
+import { OAUTH_REDIRECT_KEY } from '@/lib/oauth'
+import { SOCIAL_MATCH_API } from '@/lib/social-match'
+import { getNextStepAfterSignIn, getSocialProviders } from '@/server/auth.functions'
 import { verifyMfa } from '@/server/mfa.functions'
 
 // Sign-in is Google or GitHub only, the same doors as The Social Match Game. No passwords are made or kept here.
@@ -16,14 +17,13 @@ export const Route = createFileRoute('/login')({
   validateSearch: z.object({
     // Old links (?mode=signup, reset, invite…) fall back to the sign-in screen.
     mode: z.enum(modes).optional().catch(undefined),
-    // Set on the return trip from Google/GitHub so the next step (2FA, identity check, redirect) runs on its own.
-    done: z.literal('1').optional().catch(undefined),
     // Only same-site paths, so the redirect can't be used to bounce people elsewhere.
     redirect: z
       .string()
       .regex(/^\/(?!\/)/)
       .optional()
       .catch(undefined),
+    oauthError: z.string().max(300).optional().catch(undefined),
   }),
   head: () => ({ meta: [{ title: 'Sign In · The Relationship Resume' }, { name: 'robots', content: 'noindex' }] }),
   component: LoginPage,
@@ -71,20 +71,32 @@ function LoginPage() {
   const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  // Which social providers have credentials configured; null until known.
+  const [providerError, setProviderError] = useState('')
+  // Which social providers are configured in the Social Match backend; null until known.
   const [providers, setProviders] = useState<SocialProvider[] | null>(null)
 
   useEffect(() => {
-    getEnabledProviders()
-      .then(setProviders)
-      .catch(() => setProviders([]))
+    let active = true
+    getSocialProviders()
+      .then((configured) => { if (active) setProviders(configured) })
+      .catch((providerLoadError: unknown) => {
+        if (!active) return
+        console.error('Unable to load social sign-in providers:', providerLoadError)
+        setProviders([])
+        setProviderError('Sign-in options could not be loaded. Please try again shortly.')
+      })
+    return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (search.oauthError) setError(search.oauthError)
+  }, [search.oauthError])
 
   const redirect = search.redirect ?? '/'
 
   // Two-factor code if owed, then the one-time identity check, then on to where they were headed.
   const carryOn = async () => {
-    const next = await nextStepAfterSignIn(redirect)
+    const next = await getNextStepAfterSignIn({ data: { redirect } })
     if (!next) return
     if (next.startsWith('/login?mode=mfa')) {
       setMode('mfa')
@@ -96,15 +108,9 @@ function LoginPage() {
   }
 
   const social = (provider: SocialProvider) => {
-    const callbackURL = `/login?redirect=${encodeURIComponent(redirect)}&done=1`
-    void authClient.signIn.social({ provider, callbackURL })
+    window.sessionStorage.setItem(OAUTH_REDIRECT_KEY, redirect)
+    window.location.assign(`${SOCIAL_MATCH_API}/api/auth/${provider}?client=relationshipresume`)
   }
-
-  useEffect(() => {
-    if (search.done && ready && user) void carryOn()
-    // carryOn only reads values already in the deps below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search.done, ready, user])
 
   async function onSubmitCode(e: FormEvent) {
     e.preventDefault()
@@ -167,12 +173,15 @@ function LoginPage() {
           </div>
         ) : (
           <div className="sheet mt-8 space-y-3 rounded-lg p-6">
+            {error && <p role="alert" className="text-sm text-rose">{error}</p>}
             {providers === null ? (
               <p className="text-sm text-ink-soft">Checking the guest list…</p>
+            ) : providerError ? (
+              <p role="alert" className="text-sm text-rose">{providerError}</p>
             ) : providers.length ? (
               SOCIAL.filter((p) => providers.includes(p.id)).map((p) => (
                 <button key={p.id} type="button" className="btn-ghost w-full" onClick={() => social(p.id)}>
-                  {p.icon} Continue with {p.label}
+                  {p.icon} Continue With {p.label}
                 </button>
               ))
             ) : (

@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import type { AuthUser } from '@/server/session'
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
 import { customAlphabet } from 'nanoid'
 import { z } from 'zod'
@@ -12,6 +11,7 @@ import {
   MIN_AGE_SOCIAL_MATCH,
   type NameStyle,
   type ResumeIdentity,
+  type ResumeUser,
 } from '@/lib/member'
 import { resumeInputSchema, type Resume, type ResumeInput } from '@/lib/resume'
 import { identityMiddleware, requireAuthMiddleware, requireSignInMiddleware } from '@/middleware/identity'
@@ -70,15 +70,15 @@ export const getResume = createServerFn({ method: 'GET' })
       .leftJoin(memberProfiles, eq(memberProfiles.userId, resumes.ownerId))
       .where(eq(resumes.slug, data.slug))
       .limit(1)
-    return found ? toPublic(found.row, found.owner) : null
+    return found && !found.owner?.refusedAt ? toPublic(found.row, found.owner) : null
   })
 
-/** Identity roles (emails listed in PROXY_EMAILS) that may edit and manage any member's resume. */
+/** Backend admins and members listed in PROXY_EMAILS may manage any member's resume. */
 const PROXY_ROLES = ['admin', 'proxy']
 
 type Row = typeof resumes.$inferSelect
 
-function access(row: Row, user: AuthUser) {
+function access(row: Row, user: ResumeUser) {
   const email = user.email?.toLowerCase()
   const isOwner = row.ownerId === user.id
   const isProxy = (user.roles ?? []).some((r) => PROXY_ROLES.includes(r))
@@ -120,6 +120,7 @@ export const createResume = createServerFn({ method: 'POST' })
         slug,
         editToken: tokenId(),
         ownerId: context.user.id,
+        editorEmails: [],
       })
     return { slug }
   })
@@ -139,11 +140,12 @@ export const openResumeForEditing = createServerFn({ method: 'POST' })
     if (!row) return { status: 'missing' as const }
 
     if (!row.ownerId && data.editToken && row.editToken === data.editToken) {
-      await db
+      const [claimed] = await db
         .update(resumes)
         .set({ ownerId: context.user.id, updatedAt: new Date() })
         .where(and(eq(resumes.id, row.id), isNull(resumes.ownerId)))
-      row = await findRow(data.slug)
+      if (claimed.affectedRows === 1) row = { ...row, ownerId: context.user.id }
+      else row = await findRow(data.slug)
       if (!row) return { status: 'missing' as const }
     }
 
@@ -230,7 +232,7 @@ export const listMyResumes = createServerFn({ method: 'GET' })
       .from(resumes)
       .where(
         email
-          ? or(eq(resumes.ownerId, context.user.id), sql`json_contains(${resumes.editorEmails}, ${JSON.stringify(email)})`)
+          ? or(eq(resumes.ownerId, context.user.id), sql`JSON_CONTAINS(${resumes.editorEmails}, JSON_ARRAY(${email}))`)
           : eq(resumes.ownerId, context.user.id),
       )
       .orderBy(desc(resumes.updatedAt))
@@ -258,30 +260,34 @@ export const sendToSocialMatch = createServerFn({ method: 'POST' })
     if (!row || row.ownerId !== context.user.id) {
       return { ok: false as const, error: 'Only the person on this resume can send it to The Social Match Game.' }
     }
-    const profile = await getProfile(context.user.id)
-    const identity = identityOf(profile)
-    if (!identity || !profile?.birthDate) throw new Error(IDENTITY_REQUIRED)
-    if (identity.age < MIN_AGE_SOCIAL_MATCH) {
-      return {
-        ok: false as const,
-        error: `The Social Match Game is open to members ${MIN_AGE_SOCIAL_MATCH} and over.`,
+    return db.transaction(async (tx) => {
+      const [profile] = await tx.select().from(memberProfiles)
+        .where(eq(memberProfiles.userId, context.user.id)).for('update')
+      const identity = identityOf(profile)
+      if (!identity || !profile?.birthDate) throw new Error(IDENTITY_REQUIRED)
+      if (identity.age < MIN_AGE_SOCIAL_MATCH) {
+        return {
+          ok: false as const,
+          error: `The Social Match Game is open to members ${MIN_AGE_SOCIAL_MATCH} and over.`,
+        }
       }
-    }
-    try {
-      const invite = await createSocialMatchInvite(row.slug, {
-        provider: identity.provider,
-        email: profile.providerEmail ?? context.user.email?.toLowerCase() ?? null,
-        name: identity.legalName,
-        dateOfBirth: profile.birthDate,
-        age: identity.age,
-        over21: true,
-        sex: identity.sex,
-        attestedAt: profile.attestedAt?.toISOString() ?? null,
-        policyVersion: profile.policyVersion,
-      })
-      return { ok: true as const, ...invite }
-    } catch (err) {
-      if (err instanceof SocialMatchError) return { ok: false as const, error: err.message }
-      throw err
-    }
+      try {
+        const invite = await createSocialMatchInvite(row.slug, {
+          memberId: context.user.id,
+          provider: context.user.provider,
+          subject: context.user.subject,
+          name: identity.legalName,
+          dateOfBirth: profile.birthDate,
+          age: identity.age,
+          over21: true,
+          sex: identity.sex,
+          attestedAt: profile.attestedAt?.toISOString() ?? null,
+          policyVersion: profile.policyVersion,
+        })
+        return { ok: true as const, ...invite }
+      } catch (err) {
+        if (err instanceof SocialMatchError) return { ok: false as const, error: err.message }
+        throw err
+      }
+    })
   })

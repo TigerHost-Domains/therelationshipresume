@@ -2,14 +2,23 @@ import { z } from 'zod'
 
 /**
  * Member identity rules, shared by client and server. Sign-in is Google or GitHub only (the same doors as The Social
- * Match Game); a member's name comes from that account, and their date of birth and sex are sworn once and then
- * locked. Resumes display what's on file, never what's typed into the builder.
+ * Match Game); a member's name comes from that account, and their date of birth and sex are self-attested.
+ * Resumes display what's on file, never what's typed into the builder.
  */
 
 export const SOCIAL_PROVIDERS = ['google', 'github'] as const
 export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]
 
 export const PROVIDER_LABELS: Record<SocialProvider, string> = { google: 'Google', github: 'GitHub' }
+
+export type ResumeUser = {
+  id: string
+  name: string | null
+  email: string | null
+  provider: SocialProvider
+  subject: string
+  roles: string[]
+}
 
 /** Minimum age to publish or edit a resume. */
 export const MIN_AGE_RESUME = 18
@@ -21,11 +30,20 @@ export const IDENTITY_POLICY_VERSION = '2026-10-08'
 
 /** Error message server functions throw when the member hasn't completed the identity check yet. */
 export const IDENTITY_REQUIRED = 'Identity check required.'
+/** Error message for sessions that didn't come through Google or GitHub (e.g. a retired email + password account). */
+export const SOCIAL_SIGN_IN_REQUIRED = 'Password sign-in has been retired. Please sign in with Google or GitHub.'
+
 export const SEXES = { female: 'Female', male: 'Male', intersex: 'Intersex' } as const
 export type Sex = keyof typeof SEXES
 
 export const NAME_STYLES = ['first-initial', 'first', 'full'] as const
 export type NameStyle = (typeof NAME_STYLES)[number]
+
+/** The Google/GitHub provider behind this session, or null for anything else (email + password, other providers). */
+export function socialProviderOf(user: Pick<ResumeUser, 'provider'> | null | undefined): SocialProvider | null {
+  if (!user) return null
+  return SOCIAL_PROVIDERS.includes(user.provider) ? user.provider : null
+}
 
 /** Whole years between an ISO `YYYY-MM-DD` birth date and `today` (UTC). */
 export function ageOn(birthDate: string, today = new Date()): number {

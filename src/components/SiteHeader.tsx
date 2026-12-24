@@ -46,7 +46,7 @@ export function SiteHeader({ tone = 'light' }: { tone?: Tone }) {
               type="button"
               onClick={() => void logout()}
               className={`hidden sm:inline ${navLink}`}
-              title={user.email}
+              title={user.email ?? undefined}
             >
               Sign Out
             </button>
