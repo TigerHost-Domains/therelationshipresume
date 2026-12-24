@@ -8,7 +8,7 @@ export const Route = createFileRoute('/')({
   component: Landing,
 })
 
-const COMPANION_URL = 'https://socialmatchapp.onrender.com/'
+const COMPANION_URL = 'https://socialmatch.tigerhost.domains/'
 
 const STEPS = [
   {
